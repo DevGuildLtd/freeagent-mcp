@@ -117,7 +117,7 @@ export class FreeAgentClient {
       return {
         status: res.status,
         data,
-        next: /<([^>]+)>;\s*rel="next"/.exec(res.headers.get("link") ?? "")?.[1] ?? null,
+        next: nextLink(res.headers.get("link")),
         total: total === null ? null : Number(total),
       };
     }
@@ -141,6 +141,15 @@ export class FreeAgentClient {
     }
     return { data: merged, pages, total: res.total, truncated: res.next !== null };
   }
+}
+
+// FreeAgent sends rel='next' (single quotes); accept any quoting.
+export function nextLink(header: string | null): string | null {
+  for (const part of (header ?? "").split(",")) {
+    const m = /<([^>]+)>\s*;\s*rel=["']?([^"';,\s]+)["']?/i.exec(part);
+    if (m?.[2]?.toLowerCase() === "next") return m[1] ?? null;
+  }
+  return null;
 }
 
 function safeJson(text: string): unknown {
