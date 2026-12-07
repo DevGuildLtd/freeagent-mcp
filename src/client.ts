@@ -2,8 +2,6 @@ import { z } from "zod";
 import { apiBase, loadApp, loadTokens, saveTokens, type AppConfig, type Tokens } from "./config.ts";
 import { interactiveLogin } from "./auth.ts";
 
-export const tokenStore = process.env.FREEAGENT_TOKEN_STORE === "file" ? "file" : "memory";
-
 const tokenResponse = z.object({
   access_token: z.string(),
   refresh_token: z.string().optional(),
@@ -28,12 +26,11 @@ export async function exchangeToken(
   const data = tokenResponse.parse(await res.json());
   const refreshToken = data.refresh_token ?? previousRefresh;
   if (!refreshToken) throw new Error("Token response has no refresh token");
-  const tokens = {
+  return {
     accessToken: data.access_token,
     refreshToken,
     expiresAt: Date.now() + data.expires_in * 1000,
   };
-  return tokens;
 }
 
 export type Query = Record<string, string | number | boolean | undefined>;
@@ -53,7 +50,7 @@ export class FreeAgentClient {
 
   private async accessToken(force = false): Promise<string> {
     this.app ??= await loadApp();
-    if (!this.tokens && tokenStore === "file") this.tokens = await loadTokens();
+    if (!this.tokens) this.tokens = await loadTokens();
     if (!this.tokens) {
       this.login ??= interactiveLogin(this.app, {
         timeoutMs: 3 * 60_000,
@@ -61,17 +58,18 @@ export class FreeAgentClient {
       }).finally(() => {
         this.login = null;
       });
-      this.tokens = await this.login;
+      this.tokens = { ...(await this.login), approvedAt: Date.now() };
     } else if (force || this.tokens.expiresAt - Date.now() < 60_000) {
-      this.tokens = await exchangeToken(
+      const refreshed = await exchangeToken(
         this.app,
         { grant_type: "refresh_token", refresh_token: this.tokens.refreshToken },
         this.tokens.refreshToken,
       );
+      this.tokens = { ...refreshed, approvedAt: this.tokens.approvedAt };
     } else {
       return this.tokens.accessToken;
     }
-    if (tokenStore === "file") await saveTokens(this.tokens);
+    await saveTokens(this.tokens);
     return this.tokens.accessToken;
   }
 
