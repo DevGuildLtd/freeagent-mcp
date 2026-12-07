@@ -102,13 +102,21 @@ Ask your client something like "list my open FreeAgent invoices".
 
 The first FreeAgent call opens the FreeAgent approval page in your browser. Sign in if you need to and click **Approve**. The call then goes on. You have 3 minutes. If the browser does not open, the tool error shows the link.
 
-By default the tokens stay in memory only. Nothing goes to disk, and you approve again in each new session. To stay logged in across sessions:
+Where the tokens go depends on `FREEAGENT_TOKEN_STORE`:
+
+| Store | Default on | Where | Approve again |
+| --- | --- | --- | --- |
+| `keychain` | macOS | macOS Keychain, item `freeagent-mcp` | Only when FreeAgent revokes access, or after `FREEAGENT_SESSION_HOURS` |
+| `file` | none | `~/.config/freeagent-mcp/tokens.json` (mode 600). Any program running as your user can read it. | Same as keychain |
+| `memory` | Linux, Windows | Nowhere. Lost when the process stops. | Each new session |
+
+With `keychain` or `file`, the MCP server and your own scripts share one login, and access tokens refresh on their own. To log in without an MCP client:
 
 ```sh
 npm run login
 ```
 
-and set `FREEAGENT_TOKEN_STORE=file` in the client config. Tokens then go to `~/.config/freeagent-mcp/tokens.json` and refresh on their own. Any program running as your user can read that file.
+To limit how long a login lasts, set `FREEAGENT_SESSION_HOURS`, for example `24`. After that many hours from the approval, the next call asks for approval again. Logins made before this setting existed have no approval time, so they never expire this way.
 
 ## Tools
 
@@ -134,7 +142,8 @@ All settings are environment variables.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `FREEAGENT_ALLOW_WRITES` | off | `1` adds the `freeagent_write` tool |
-| `FREEAGENT_TOKEN_STORE` | `memory` | `file` keeps tokens in `tokens.json` |
+| `FREEAGENT_TOKEN_STORE` | `keychain` on macOS, else `memory` | `keychain`, `file` or `memory`. See section 5. |
+| `FREEAGENT_SESSION_HOURS` | `0` (no limit) | Hours a login lasts before you approve again |
 | `FREEAGENT_SANDBOX` | off | `1` uses `api.sandbox.freeagent.com` and a separate token file |
 | `FREEAGENT_CLIENT_ID`, `FREEAGENT_CLIENT_SECRET` | none | Use these in place of `app.json` |
 | `FREEAGENT_REDIRECT_URI` | `http://localhost:8765/callback` | Must match the app on the developer portal |
